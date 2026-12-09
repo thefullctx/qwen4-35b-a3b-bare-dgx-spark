@@ -1,0 +1,16 @@
+[Unit]
+Description=Qwen4-35B-A3B on BARE (DGX Spark / GB10)
+After=network-online.target
+
+[Service]
+Type=simple
+Environment="BARE_BIN=%h/.local/bin/bare"
+Environment="BARE_SSD_CACHE_DIR=%h/.cache/bare/qwen4-ssd"
+ExecStartPre=/usr/bin/mkdir -p %h/.cache/bare/qwen4-ssd
+ExecStart=/bin/sh -c 'exec "$BARE_BIN" serve RadixArk/Qwen4-35B-A3B-NVFP4 --spec --fp8-dense --max-seq-len 262144 --ssd-cache-dir "$BARE_SSD_CACHE_DIR" --host 0.0.0.0 --port 8080'
+Restart=on-failure
+RestartSec=5
+LimitNOFILE=65536
+
+[Install]
+WantedBy=default.target

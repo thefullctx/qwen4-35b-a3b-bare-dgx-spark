@@ -1,0 +1,9 @@
+Qwen4-35B-A3B on NVIDIA DGX Spark with BARE
+Copyright 2026 thefullctx and BARE contributors
+https://github.com/thefullctx/qwen4-35b-a3b-bare-dgx-spark
+
+Licensed under the Apache License, Version 2.0. See LICENSE.
+
+Uses BARE — Blackwell Accelerated Runtime Engine, also Apache-2.0.
+See https://github.com/thefullctx/bare-engine for BARE's third-party notices.
+Model checkpoints retain their respective upstream licenses.
