@@ -20,6 +20,7 @@ BARE_SPEC="${BARE_SPEC:-1}"
 BARE_DRAFT_STEPS="${BARE_DRAFT_STEPS:-auto}"
 BARE_SHORTLIST_LEN="${BARE_SHORTLIST_LEN:-65536}"
 BARE_FP8_DENSE="${BARE_FP8_DENSE:-1}"
+BARE_BATCH_LANES="${BARE_BATCH_LANES:-1}"
 BARE_MAX_SEQ_LEN="${BARE_MAX_SEQ_LEN:-262144}"
 BARE_SSD_CACHE_DIR="${BARE_SSD_CACHE_DIR:-$HOME/.cache/bare/qwen4-ssd}"
 BARE_SSD_CACHE_GB="${BARE_SSD_CACHE_GB:-32}"
@@ -62,7 +63,7 @@ ensure_dflash2_dir() {
   echo "$ddir"
 }
 
-ARGS=(serve "$BARE_MODEL" --host "$BARE_HOST" --port "$BARE_PORT" --batch-lanes 1 --max-seq-len "$BARE_MAX_SEQ_LEN")
+ARGS=(serve "$BARE_MODEL" --host "$BARE_HOST" --port "$BARE_PORT" --batch-lanes "$BARE_BATCH_LANES" --max-seq-len "$BARE_MAX_SEQ_LEN")
 if [[ "$BARE_SPEC" == "1" ]]; then
   if [[ -n "${BARE_DRAFTER:-}" ]]; then
     ARGS+=(--drafter "$BARE_DRAFTER")
@@ -83,6 +84,22 @@ if [[ "$BARE_SPEC" == "1" ]]; then
 fi
 if [[ "$BARE_FP8_DENSE" == "1" ]]; then
   ARGS+=(--fp8-dense)
+fi
+if [[ -n "${BARE_LORAS:-}" ]]; then
+  # shellcheck disable=SC2206
+  LORA_ITEMS=($BARE_LORAS)
+  for item in "${LORA_ITEMS[@]}"; do
+    ARGS+=(--lora "$item")
+  done
+fi
+if [[ -n "${BARE_DEFAULT_LORA:-}" ]]; then
+  ARGS+=(--default-lora "$BARE_DEFAULT_LORA")
+fi
+if [[ -n "${BARE_LORA_SCALE:-}" ]]; then
+  ARGS+=(--lora-scale "$BARE_LORA_SCALE")
+fi
+if [[ "${BARE_LORA_MERGE:-0}" == "1" ]]; then
+  ARGS+=(--lora-merge)
 fi
 if [[ -n "${BARE_MAX_MEM_GB:-}" ]]; then
   ARGS+=(--max-mem-gb "$BARE_MAX_MEM_GB")

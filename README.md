@@ -6,9 +6,9 @@
   </picture>
 </p>
 
-# Qwen4-35B-A3B on a Single NVIDIA DGX Spark (BARE v0.5 + DFlash2)
+# Qwen4-35B-A3B on a Single NVIDIA DGX Spark (BARE v0.6 + DFlash2 + Native Multi-LoRA)
 
-Zero-Python, zero-Docker, **100% lossless** single-node recipe for serving **[RadixArk/Qwen4-35B-A3B-NVFP4](https://huggingface.co/RadixArk/Qwen4-35B-A3B-NVFP4)** (35B MoE, ~3B active: 30 Gated DeltaNet + 10 QSA Top-512 sparse attention layers, 4-stream hyper-connections, 256 NVFP4 experts, FP8 PLE n-gram table, 248,320 vocab) with **[RadixArk/Qwen4-35B-A3B-Dflash2](https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2)** speculative decoding on **1× NVIDIA DGX Spark (GB10 `sm_121a`)**, powered by **[BARE](https://github.com/thefullctx/bare-engine)** (a single ~12 MB Rust + CUDA binary).
+Zero-Python, zero-Docker, **100% lossless** single-node recipe for serving **[RadixArk/Qwen4-35B-A3B-NVFP4](https://huggingface.co/RadixArk/Qwen4-35B-A3B-NVFP4)** (35B MoE, ~3B active: 30 Gated DeltaNet + 10 QSA Top-512 sparse attention layers, 4-stream hyper-connections, 256 NVFP4 experts, FP8 PLE n-gram table, 248,320 vocab) with **[RadixArk/Qwen4-35B-A3B-Dflash2](https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2)** speculative decoding and **Native Multi-LoRA** on **1× NVIDIA DGX Spark (GB10 `sm_121a`)**, powered by **[BARE](https://github.com/thefullctx/bare-engine)** (a single ~12 MB Rust + CUDA binary).
 
 <p align="center">
   <img src="benchmarks/bare-qwen4-decode-benchmark.png" alt="BARE Qwen4-35B-A3B Decode Benchmark" width="49%">
@@ -18,9 +18,10 @@ Zero-Python, zero-Docker, **100% lossless** single-node recipe for serving **[Ra
 > **Highlights on 1× NVIDIA DGX Spark (GB10, Stock Top-8 Routing, 0-ULP Lossless Target Verification):**
 > * **Cold Boot Time:** `~3–5 min` container warmup → **~16–18 seconds** (8-worker streaming `pread` upload + `POSIX_FADV_DONTNEED`, **~810 MiB host RSS**)
 > * **Single-Stream Speculative Decode (`temp=0`, Stock `top-8`):** **211.8 – 213.2 tok/s** (Copy & Edit, `99.4%` accept) · **140.9 / 135.3 tok/s** (Rust Code CLI / HTTP, **`+45–50%` over TensorFold's `93–94 tok/s`**) · **137.5 tok/s** (Strict `json_schema` DFA) · **131.7 tok/s** (Math & Proof Reasoning, `effort=high`) · **147.4 tok/s** (Warm `.bssd` multi-turn follow-up)
+> * **Native Multi-LoRA on Frozen 4-Bit `NVFP4` (`v0.6`):** Auto-downloads and serves public Hugging Face PEFT, Unsloth `rsLoRA`, and Tinker `.safetensors` adapters across **both dense trunk projections and all 256 routed MoE experts** (`< 3 µs` per-request `"model"` hot-swap, **0 CUDA-graph recaptures**, **0 token drift** with `DFlash2`, shared-weight multi-lane concurrent serving, and **121.4 tok/s** `+35.2%` on `Pi-Hermes-Concise` with `--lora-merge` at `effort=low`)
 > * **Sub-Quadratic Long-Context Cold Prefill (`2K → 128K`):** **1.53 s (`1,445 tok/s`)** @ `2K` · **6.12 s (`1,417 tok/s`)** @ `8K` · **25.93 s (`1,350 tok/s`)** @ `32K` · **116.26 s (`1,206 tok/s`)** @ `140K` *(retains **85.1%** of `8K` speed at `140K` tokens via chunk-64 Tensor-Core DeltaNet + QSA Top-512 sparse attention)*
-> * **Lossless 64K FP8 Draft Shortlist + Fused `Seq::Accept` Graph:** Verifies every speculative block against the full 248,320-token target head on-device in one captured CUDA graph (`0` token drift vs. plain greedy across code, prose, and `<think>` reasoning)
-> * **Full 6-Component L1 + `.bssd` NVMe SSD Prefix Cache:** Checkpoints tokens/logits, 30 DeltaNet conv+SSM states, 10 QSA KV + indexer block keys + 0–3 raw tail, PLE n-gram/conv state, and the 2,048-slot DFlash2 ring (`bssd_warm_equals_cold: PASS`)
+> * **Lossless 64K FP8 Draft Shortlist + Fused `Seq::Accept` Graph:** Verifies every speculative block against the full 248,320-token target head on-device in one captured CUDA graph (`0` token drift vs. plain greedy across code, prose, `<think>` reasoning, and active LoRA adapters)
+> * **Full 6-Component L1 + `.bssd` NVMe SSD Prefix Cache:** Checkpoints tokens/logits, 30 DeltaNet conv+SSM states, 10 QSA KV + indexer block keys + 0–3 raw tail, PLE n-gram/conv state, and the 2,048-slot DFlash2 ring, scoped by 128-bit `LoraFingerprint` (`bssd_warm_equals_cold: PASS`)
 > * **Unified Memory Headroom:** `39.1 GiB` active `--fp8-dense` weights + `0.64 GiB` DFlash2 + `5.22 GiB` state @ `262K` context (**~45 GiB total**, leaving `~75+ GiB` free on 128 GB Spark; supports up to **`1,048,576` tokens** single-lane or `8` lanes)
 > * **Agent Ready:** Native OpenAI `/v1/chat/completions` + native Anthropic **`/v1/messages`** (direct **Claude Code** & **Hermes** support, discrete `reasoning_effort: off|low|high|xhigh`, XML `<|tool_call>` streaming, and strict `json_schema`).
 >
@@ -113,6 +114,11 @@ Point `base_url` at `http://<spark-ip>:8080/v1` with model `RadixArk/Qwen4-35B-A
 | `BARE_DRAFT_STEPS` | `auto` | Adaptive draft length (`auto`) or fixed `1..7` |
 | `BARE_SHORTLIST_LEN` | `65536` | Lossless `DFlash2` FP8 draft-head shortlist size (`BARE_NO_SHORTLIST=1` disables) |
 | `BARE_FP8_DENSE` | `1` | `1` quantizes dense trunk + LM head to rowwise E4M3 FP8 (`39.05 GiB`); `0` keeps BF16 (`41.21 GiB`) |
+| `BARE_BATCH_LANES` | `1` | `1` = max single-stream speed; `2..8` = shared-weight multi-lane concurrent serving & Multi-LoRA |
+| `BARE_LORAS` | empty | Space-separated `[name=]path_or_hf_repo` LoRA specs (dense + 256-expert routed MoE; auto-downloads HF repos) |
+| `BARE_DEFAULT_LORA` | empty | Default adapter name when requests pass the base model ID |
+| `BARE_LORA_SCALE` | empty (`1.0`) | Optional global LoRA multiplier |
+| `BARE_LORA_MERGE` | `0` | `1` folds a single dense-trunk LoRA into weights at load (`0 µs` runtime overhead) |
 | `BARE_MAX_SEQ_LEN` | `262144` | Context capacity per lane (up to `1048576` on 128 GB GB10) |
 | `BARE_MAX_MEM_GB` | empty | Optional unified memory cap in GiB (e.g. `64`) |
 | `BARE_SSD_CACHE_DIR` | `~/.cache/bare/qwen4-ssd` | Directory for 6-component `.bssd` NVMe SSD prefix cache tier |
