@@ -14,8 +14,9 @@ fi
 BARE_BIN="${BARE_BIN:-bare}"
 BARE_MODEL="${BARE_MODEL:-RadixArk/Qwen4-35B-A3B-NVFP4}"
 BARE_DRAFTER_REPO="${BARE_DRAFTER_REPO:-RadixArk/Qwen4-35B-A3B-Dflash2}"
-BARE_HOST="${BARE_HOST:-0.0.0.0}"
+BARE_HOST="${BARE_HOST:-127.0.0.1}"
 BARE_PORT="${BARE_PORT:-8080}"
+BARE_MODE="${BARE_MODE:-exact}"
 BARE_SPEC="${BARE_SPEC:-1}"
 BARE_DRAFT_STEPS="${BARE_DRAFT_STEPS:-auto}"
 BARE_SHORTLIST_LEN="${BARE_SHORTLIST_LEN:-65536}"
@@ -63,7 +64,7 @@ ensure_dflash2_dir() {
   echo "$ddir"
 }
 
-ARGS=(serve "$BARE_MODEL" --host "$BARE_HOST" --port "$BARE_PORT" --batch-lanes "$BARE_BATCH_LANES" --max-seq-len "$BARE_MAX_SEQ_LEN")
+ARGS=(serve "$BARE_MODEL" --host "$BARE_HOST" --port "$BARE_PORT" --mode "$BARE_MODE" --batch-lanes "$BARE_BATCH_LANES" --max-seq-len "$BARE_MAX_SEQ_LEN")
 if [[ "$BARE_SPEC" == "1" ]]; then
   if [[ -n "${BARE_DRAFTER:-}" ]]; then
     ARGS+=(--drafter "$BARE_DRAFTER")
@@ -103,6 +104,12 @@ if [[ "${BARE_LORA_MERGE:-0}" == "1" ]]; then
 fi
 if [[ -n "${BARE_MAX_MEM_GB:-}" ]]; then
   ARGS+=(--max-mem-gb "$BARE_MAX_MEM_GB")
+fi
+if [[ -n "${BARE_PREFIX_SLOTS:-}" ]]; then
+  ARGS+=(--prefix-slots "$BARE_PREFIX_SLOTS")
+fi
+if [[ -n "${BARE_PREFIX_CACHE_RAM_PERCENT:-}" ]]; then
+  ARGS+=(--prefix-cache-ram-percent "$BARE_PREFIX_CACHE_RAM_PERCENT")
 fi
 if [[ -n "$BARE_SSD_CACHE_DIR" ]]; then
   ARGS+=(--ssd-cache-dir "$BARE_SSD_CACHE_DIR" --ssd-cache-gb "$BARE_SSD_CACHE_GB")

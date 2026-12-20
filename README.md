@@ -6,74 +6,95 @@
   </picture>
 </p>
 
-# Qwen4-35B-A3B on a Single NVIDIA DGX Spark (BARE v0.6 + DFlash2 + Native Multi-LoRA)
+# Qwen4-35B-A3B on a Single NVIDIA DGX Spark (BARE v0.9.4 + DFlash2 + Native Multi-LoRA)
 
-Zero-Python, zero-Docker, **100% lossless** single-node recipe for serving **[RadixArk/Qwen4-35B-A3B-NVFP4](https://huggingface.co/RadixArk/Qwen4-35B-A3B-NVFP4)** (35B MoE, ~3B active: 30 Gated DeltaNet + 10 QSA Top-512 sparse attention layers, 4-stream hyper-connections, 256 NVFP4 experts, FP8 PLE n-gram table, 248,320 vocab) with **[RadixArk/Qwen4-35B-A3B-Dflash2](https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2)** speculative decoding and **Native Multi-LoRA** on **1× NVIDIA DGX Spark (GB10 `sm_121a`)**, powered by **[BARE](https://github.com/thefullctx/bare-engine)** (a single ~12 MB Rust + CUDA binary).
+Zero-Python, zero-Docker, **100% lossless** single-node recipe for serving **[RadixArk/Qwen4-35B-A3B-NVFP4](https://huggingface.co/RadixArk/Qwen4-35B-A3B-NVFP4)** (35B MoE, ~3B active: 30 Gated DeltaNet + 10 QSA Top-512 sparse attention layers, 4-stream hyper-connections, 256 NVFP4 experts, FP8 PLE n-gram table, 248,320 vocab) with **[RadixArk/Qwen4-35B-A3B-Dflash2](https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2)** speculative decoding and **Native Multi-LoRA** on **1× NVIDIA DGX Spark (GB10 `sm_121a`)**, powered by **[BARE v0.9.4](https://github.com/thefullctx/bare-engine)** (a single ~23.3 MB stripped Rust + CUDA binary; `7.4 MB` tarball). Also supports `piconv/Qwen4-35B-A3B-NVFP4-DGX-Spark` (`top-4`) and `AEON-7/AEON4-35B-A3B-LIBERATED-NVFP4` (128 GB mixed-precision checkpoint).
 
 <p align="center">
-  <img src="benchmarks/bare-qwen4-decode-benchmark.png" alt="BARE Qwen4-35B-A3B Decode Benchmark" width="49%">
-  <img src="benchmarks/bare-qwen4-prefill-benchmark.png" alt="BARE Qwen4-35B-A3B Prefill Benchmark (8K, 32K, 128K)" width="49%">
+  <img src="benchmarks/bare-qwen4-decode-benchmark.png" alt="BARE v0.9.1 Qwen4-35B-A3B decode benchmark: 224.5 tok/s copy/edit, 141.4 JSON schema, 138.1 code, 103.8 reasoning, 78.0 prose, 53.1 plain target" width="49%">
+  <img src="benchmarks/bare-qwen4-prefill-benchmark.png" alt="BARE v0.9.1 Qwen4-35B-A3B cold prefill benchmark: 3,115.3 tok/s at 2K, 2,987.2 at 8K, 2,836.9 at 32K, 2,539.7 at 128K" width="49%">
+  <br>
+  <sub>Measured on BARE <code>v0.9.1</code> on 1× NVIDIA DGX Spark (median of 3 runs, base model, no LoRA). Prompts, raw JSON reports, and chart script: <a href="https://github.com/thefullctx/bare-engine/blob/master/benchmarks/v0.9-qwen4/README.md">bare-engine/benchmarks/v0.9-qwen4</a>.</sub>
 </p>
 
 > **Highlights on 1× NVIDIA DGX Spark (GB10, Stock Top-8 Routing, 0-ULP Lossless Target Verification):**
-> * **Cold Boot Time:** `~3–5 min` container warmup → **~16–18 seconds** (8-worker streaming `pread` upload + `POSIX_FADV_DONTNEED`, **~810 MiB host RSS**)
-> * **Single-Stream Speculative Decode (`temp=0`, Stock `top-8`):** **211.8 – 213.2 tok/s** (Copy & Edit, `99.4%` accept) · **140.9 / 135.3 tok/s** (Rust Code CLI / HTTP, **`+45–50%` over TensorFold's `93–94 tok/s`**) · **137.5 tok/s** (Strict `json_schema` DFA) · **131.7 tok/s** (Math & Proof Reasoning, `effort=high`) · **147.4 tok/s** (Warm `.bssd` multi-turn follow-up)
-> * **Native Multi-LoRA on Frozen 4-Bit `NVFP4` (`v0.6`):** Auto-downloads and serves public Hugging Face PEFT, Unsloth `rsLoRA`, and Tinker `.safetensors` adapters across **both dense trunk projections and all 256 routed MoE experts** (`< 3 µs` per-request `"model"` hot-swap, **0 CUDA-graph recaptures**, **0 token drift** with `DFlash2`, shared-weight multi-lane concurrent serving, and **121.4 tok/s** `+35.2%` on `Pi-Hermes-Concise` with `--lora-merge` at `effort=low`)
-> * **Sub-Quadratic Long-Context Cold Prefill (`2K → 128K`):** **1.53 s (`1,445 tok/s`)** @ `2K` · **6.12 s (`1,417 tok/s`)** @ `8K` · **25.93 s (`1,350 tok/s`)** @ `32K` · **116.26 s (`1,206 tok/s`)** @ `140K` *(retains **85.1%** of `8K` speed at `140K` tokens via chunk-64 Tensor-Core DeltaNet + QSA Top-512 sparse attention)*
-> * **Lossless 64K FP8 Draft Shortlist + Fused `Seq::Accept` Graph:** Verifies every speculative block against the full 248,320-token target head on-device in one captured CUDA graph (`0` token drift vs. plain greedy across code, prose, `<think>` reasoning, and active LoRA adapters)
-> * **Full 6-Component L1 + `.bssd` NVMe SSD Prefix Cache:** Checkpoints tokens/logits, 30 DeltaNet conv+SSM states, 10 QSA KV + indexer block keys + 0–3 raw tail, PLE n-gram/conv state, and the 2,048-slot DFlash2 ring, scoped by 128-bit `LoraFingerprint` (`bssd_warm_equals_cold: PASS`)
-> * **Unified Memory Headroom:** `39.1 GiB` active `--fp8-dense` weights + `0.64 GiB` DFlash2 + `5.22 GiB` state @ `262K` context (**~45 GiB total**, leaving `~75+ GiB` free on 128 GB Spark; supports up to **`1,048,576` tokens** single-lane or `8` lanes)
-> * **Agent Ready:** Native OpenAI `/v1/chat/completions` + native Anthropic **`/v1/messages`** (direct **Claude Code** & **Hermes** support, discrete `reasoning_effort: off|low|high|xhigh`, XML `<|tool_call>` streaming, and strict `json_schema`).
+> * **Cold Boot Time:** `~3–5 min` container warmup → **~17–18 seconds** (8-worker streaming `pread` + `POSIX_FADV_DONTNEED`, **~810 MiB host RSS**)
+> * **Single-Stream Speculative Decode (`v0.9.1`, `temp=0`, Stock `top-8`):** **224.5 tok/s** (Copy & Edit, `99.1%` accept, `7.53` tok/step) · **141.4 tok/s** (Strict `json_schema` DFA) · **138.1 tok/s** (Rust Code, `effort=off`) · **103.8 tok/s** (Reasoning, `effort=high`) · **78.0 tok/s** (Technical Prose) vs. **53.1 tok/s** plain target
+> * **Sub-Quadratic Long-Context Cold Prefill (`v0.9.1`, `2K → 128K`, 0% Reuse):** **0.66 s (`3,115.3 tok/s`)** @ `2K` · **2.74 s (`2,987.2 tok/s`)** @ `8K` · **11.55 s (`2,836.9 tok/s`)** @ `32K` · **51.61 s (`2,539.7 tok/s`)** @ `128K` *(retains **81.5%** of `2K` speed at `128K`, with **`117.2 tok/s`** post-prefill decode)*
+> * **`EXACT` vs. `FAST` Modes & `v0.9.2–v0.9.4` Runtime Upgrades:** Bit-exact `EXACT` default (`0` token drift between plain and `DFlash2`); opt-in `--mode fast` for same-precision tensor-core HC/WY prefill (reported via `X-Bare-Execution`); single-pass CUDA speculative tree verification; conditioned sparse sampled `DFlash2` (`temperature > 0`, `top_p`, `top_k`, `presence_penalty`, `repetition_penalty`); cancellable windowed prefill; and background `.bssd` NVMe spills off the request path
+> * **Native Multi-LoRA on Frozen 4-Bit `NVFP4`:** Auto-downloads HF PEFT, Unsloth `rsLoRA`, and Tinker `.safetensors` adapters across dense trunk + all 256 routed MoE experts (`< 3 µs` `"model"` hot-swap, **0 CUDA-graph recaptures**, **0 token drift** with `DFlash2`, up to **`16` shared-weight paged lanes** with `--batch-lanes 1..=16`, and `--lora-merge` zero-overhead folding)
+> * **Full 6-Component L1 + `.bssd` NVMe SSD Prefix Cache:** Checkpoints tokens/logits, 30 DeltaNet conv+SSM states, 10 QSA KV + indexer block keys + 0–3 raw tail, PLE n-gram/conv state, and the 2,048-slot DFlash2 ring, scoped by 128-bit `LoraFingerprint`, plus `--prefix-cache-ram-percent` RAM cache sizing
+> * **Multi-Checkpoint Compatibility:** `RadixArk/Qwen4-35B-A3B-NVFP4` (`top-8`), `piconv/Qwen4-35B-A3B-NVFP4-DGX-Spark` (`top-4`), and `AEON-7/AEON4-35B-A3B-LIBERATED-NVFP4` (128 GB profile, `59.0 GiB` weights, native per-channel FP8 projections + BF16 PLE; **`128.2 tok/s`** code / **`74.5 tok/s`** prose with external `DFlash2` + `--fp8-dense`)
+> * **Agent Ready & Built-In Ops:** Native OpenAI `/v1/chat/completions` + native Anthropic **`/v1/messages`** (direct **Claude Code** & **Hermes** support), `bare chat` (with `/model` auto-discovery), live `bare monitor` (or press `m` in `bare serve`), and `bare service` lifecycle control
 >
-> Companion Spark recipe: [inkling-2-mini-bare-dgx-spark](https://github.com/thefullctx/inkling-2-mini-bare-dgx-spark) · Engine repo: [bare-engine](https://github.com/thefullctx/bare-engine)
+> Companion Spark recipes: [muse-glimmer-1.5-30b-bare-dgx-spark](https://github.com/thefullctx/muse-glimmer-1.5-30b-bare-dgx-spark) · [inkling-2-mini-bare-dgx-spark](https://github.com/thefullctx/inkling-2-mini-bare-dgx-spark) · Engine repo: [bare-engine](https://github.com/thefullctx/bare-engine) · Full engine recipe: [recipes/qwen4-35b-a3b.md](https://github.com/thefullctx/bare-engine/blob/master/recipes/qwen4-35b-a3b.md)
 
 ---
 
 ## DGX Spark Benchmarks (`RadixArk/Qwen4-35B-A3B-NVFP4`, Stock Top-8, 0-ULP Lossless)
 
-| Decode Workload (`1× GB10`, `temp=0.0`) | Throughput | `mean_k` | Acceptance | Speedup vs. Plain |
+Measured on `v0.9.1` (1× GB10, 128 GB unified memory, `--fp8-dense --drafter dflash2`, 64K FP8 shortlist, `temperature=0.0`, median of 3 runs, base model, no LoRA). With `--verify-baseline`, `DFlash2` matched the plain target output hash on the code prompt (`975921900103185955`, 0 token drift).
+
+| Decode Workload (`1× GB10`, `temp=0.0`) | Throughput | `tok/step` | Acceptance | Speedup vs. Plain |
 | :--- | :---: | :---: | :---: | :---: |
-| **Copy / Edit (`SuffixLookup` + `DFlash2`, 384 tok)** | **211.8 – 213.2 tok/s** | `7.68` | `99.4%` | **4.14×** |
-| **Multi-Turn `.bssd` Warm Prefix Hit (128 tok)** | **147.4 tok/s** | — | — | **2.88×** |
-| **Rust Code Generation (`effort=off`, 256 tok CLI / HTTP)** | **140.9 / 135.3 tok/s** | `4.57 / 4.41` | `84.7% / 83.1%` | **2.75× / 2.64×** |
-| **Strict `json_schema` (`DFA` + `DFlash2`, 220 tok)** | **137.5 tok/s** | `4.68` | `86.4%` | **2.69×** |
-| **Math & Proof Reasoning (`effort=high`, 384 tok)** | **131.7 tok/s** | `4.36` | `83.1%` | **2.57×** |
-| **Technical Prose (`effort=off`, 256 tok)** | **61.7 – 66.3 tok/s** | `1.72 – 1.91` | `44.7% – 46.2%` | **1.21× – 1.29×** |
-| **Plain Target Baseline (`top-8` W4A4 + FP8 dense)** | **51.2 tok/s** | `1.00` | — | **1.00×** |
+| **Copy / Edit (`SuffixLookup` + `DFlash2`, 384 tok)** | **224.5 tok/s** | `7.53` | `99.1%` | **4.23×** |
+| **Strict `json_schema` (`DFA` + `DFlash2`, 256 tok)** | **141.4 tok/s** | `4.13` | `80.1%` | **2.66×** |
+| **Code — Rust (`LRU cache`, `effort=off`, 256 tok)** | **138.1 tok/s** | `4.13` | `81.8%` | **2.60×** |
+| **Reasoning (`proofs`, `effort=high`, 384 tok)** | **103.8 tok/s** | `2.95` | `70.1%` | **1.95×** |
+| **Technical Prose (`effort=off`, 256 tok)** | **78.0 tok/s** | `2.03` | `55.6%` | **1.47×** |
+| **Plain Target Baseline (`top-8` W4A4 + FP8 dense)** | **53.1 tok/s** | `1.00` | — | **1.00×** |
 
-| Cold HTTP Prefill (`0%` Prefix Reuse) | Prompt Tokens | Prefill Throughput | Cold TTFT |
-| :--- | :---: | :---: | :---: |
-| **`2K`** | `2,209` | **1,445.2 tok/s** | **1.53 s** |
-| **`8K`** | `8,673` | **1,416.6 tok/s** | **6.12 s** |
-| **`32K`** | `34,990` | **1,349.6 tok/s** | **25.93 s** |
-| **`128K`** | `140,224` | **1,206.1 tok/s** | **116.26 s** |
+| Cold Prefill (`0%` Prefix Reuse) | Prompt Tokens | Prefill Throughput | Cold TTFT | Decode After |
+| :--- | :---: | :---: | :---: | :---: |
+| **`2K`** | `2,048` | **3,115.3 tok/s** | **0.66 s** | **169.8 tok/s** |
+| **`8K`** | `8,192` | **2,987.2 tok/s** | **2.74 s** | **169.4 tok/s** |
+| **`32K`** | `32,768` | **2,836.9 tok/s** | **11.55 s** | **143.1 tok/s** |
+| **`128K`** | `131,072` | **2,539.7 tok/s** | **51.61 s** | **117.2 tok/s** |
 
-*(Also compatible out of the box with `piconv/Qwen4-35B-A3B-NVFP4-DGX-Spark` `top-4` routing — `bare inspect` and the CUDA router automatically read `num_experts_per_tok` from `config.json`.)*
+### Compatible Checkpoints
+
+- **`piconv/Qwen4-35B-A3B-NVFP4-DGX-Spark` (`top-4` routing):** Works out of the box — `bare inspect` and the CUDA router automatically read `num_experts_per_tok` from `config.json`.
+- **`AEON-7/AEON4-35B-A3B-LIBERATED-NVFP4` (128 GB profile):** Mixed-precision text checkpoint (`59.0 GiB` weights, including `38.1 GiB` BF16 PLE shards + 320 native per-channel FP8 projections). No bundled `Dflash2/`, so pass `--drafter /path/to/Qwen4-35B-A3B-Dflash2` (or set `BARE_DRAFTER`). On `v0.9.2` (256 greedy tokens, `--fp8-dense`): **128.2 tok/s** code (`79.6%` accept vs. `54.8 tok/s` plain) and **74.5 tok/s** prose (`54.0%` accept vs. `54.4 tok/s` plain); without `--fp8-dense`, **122.8 tok/s** code (`82.3%` accept vs. `48.8 tok/s` plain).
 
 ---
 
 ## Quick Start
 
+### Option A: One command with `bare serve`
+
 ```bash
-export PATH="$HOME/.local/bin:$PATH"
+# 1. Install BARE v0.9.4 (SHA-256 verified)
 curl -fsSL https://raw.githubusercontent.com/thefullctx/bare-engine/master/install.sh | bash
-git clone https://github.com/thefullctx/qwen4-35b-a3b-bare-dgx-spark.git
-cd qwen4-35b-a3b-bare-dgx-spark
-cp .env.example .env   # set BARE_API_KEY before exposing the server on a LAN
-./start.sh
+export PATH="$HOME/.local/bin:$PATH"
+
+# 2. Serve on loopback (add --host 0.0.0.0 with BARE_API_KEY for LAN access)
+bare serve RadixArk/Qwen4-35B-A3B-NVFP4 \
+  --host 127.0.0.1 \
+  --port 8080 \
+  --fp8-dense \
+  --spec \
+  --ssd-cache-dir ~/.cache/bare/qwen4-ssd
+
+# 3. Chat or monitor from another terminal (or press m inside bare serve)
+bare chat
+bare monitor
 ```
 
-*(First launch automatically downloads `RadixArk/Qwen4-35B-A3B-NVFP4` and `RadixArk/Qwen4-35B-A3B-Dflash2` via `curl` / BARE if not already cached in `~/.cache/bare/models` or `~/.cache/huggingface`.)*
-
-Manage the server and inspect live Prometheus + `.bssd` NVMe SSD cache stats:
+### Option B: Turnkey scripts (`start.sh` / `status.sh` / `stop.sh` / `logs.sh`)
 
 ```bash
+git clone https://github.com/thefullctx/qwen4-35b-a3b-bare-dgx-spark.git
+cd qwen4-35b-a3b-bare-dgx-spark
+cp .env.example .env   # keep BARE_HOST=127.0.0.1 or set BARE_API_KEY before binding 0.0.0.0
+./start.sh
 ./status.sh
 ./logs.sh
 ./stop.sh
 ```
 
-### Persistent `systemd` User Service
+*(First launch automatically downloads `RadixArk/Qwen4-35B-A3B-NVFP4` and `RadixArk/Qwen4-35B-A3B-Dflash2` via `curl` / BARE if not already cached in `~/.cache/bare/models` or `~/.cache/huggingface`.)*
+
+### Option C: Persistent `systemd` user service + `bare service`
 
 ```bash
 mkdir -p ~/.config/systemd/user
@@ -81,6 +102,11 @@ cp systemd/qwen4-35b-a3b-bare.service ~/.config/systemd/user/
 systemctl --user daemon-reload
 systemctl --user enable --now qwen4-35b-a3b-bare.service
 loginctl enable-linger "$USER"
+
+# Inspect or manage via bare service
+bare service --unit qwen4-35b-a3b-bare.service status
+bare service --unit qwen4-35b-a3b-bare.service logs -f
+bare service --unit qwen4-35b-a3b-bare.service restart
 ```
 
 ---
@@ -88,15 +114,19 @@ loginctl enable-linger "$USER"
 ## Connect Coding Agents
 
 ### 1. Claude Code (Native Anthropic `/v1/messages`)
+
 ```bash
 ANTHROPIC_BASE_URL=http://127.0.0.1:8080 \
 ANTHROPIC_API_KEY=bare-local \
+CLAUDE_CODE_MAX_CONTEXT_TOKENS=262144 \
 claude --model RadixArk/Qwen4-35B-A3B-NVFP4
 ```
 
 ### 2. Hermes / OpenCode / Aider / Open WebUI (`/v1/chat/completions`)
-Point `base_url` at `http://<spark-ip>:8080/v1` with model `RadixArk/Qwen4-35B-A3B-NVFP4`.
-- Set `"reasoning_effort": "off"` (or Anthropic `thinking: {"type": "disabled"}`) for zero-thinking instant code generation (`135–141 tok/s`), or `"low"` / `"high"` / `"xhigh"` for explicit `<think>` reasoning traces.
+
+Point `base_url` at `http://127.0.0.1:8080/v1` with model `RadixArk/Qwen4-35B-A3B-NVFP4` (or use `http://<spark-ip>:8080/v1` with `BARE_HOST=0.0.0.0` and `BARE_API_KEY` set).
+- **Reasoning effort:** `"reasoning_effort": "off"` (or Anthropic `thinking: {"type": "disabled"}`) skips `<think>` traces for fast direct code generation; `"low"`, `"high"`, or `"xhigh"` enables explicit reasoning.
+- **Sampling:** Default `temperature=0` preserves the bit-exact `EXACT` greedy path. For interactive/agent harnesses (such as Hermes), `temperature=0.7`, `top_p=0.95`, `top_k=20`, and `presence_penalty=0.5` are recommended to avoid greedy reasoning and tool-calling loops.
 
 ---
 
@@ -107,22 +137,28 @@ Point `base_url` at `http://<spark-ip>:8080/v1` with model `RadixArk/Qwen4-35B-A
 | `BARE_BIN` | `bare` | Path to the installed `bare` binary |
 | `BARE_MODEL` | `RadixArk/Qwen4-35B-A3B-NVFP4` | Hugging Face repo ID or local checkpoint directory |
 | `BARE_DRAFTER_REPO` | `RadixArk/Qwen4-35B-A3B-Dflash2` | Hugging Face repo ID for auto-fetching `Dflash2` when not bundled in `BARE_MODEL` |
-| `BARE_HOST` / `BARE_PORT` | `0.0.0.0` / `8080` | Bind address and TCP port |
-| `BARE_API_KEY` | empty | Optional bearer / `x-api-key` secret |
+| `BARE_DRAFTER` | empty | Optional explicit local path override for `DFlash2` (e.g. external drafter for AEON4) |
+| `BARE_HOST` / `BARE_PORT` | `127.0.0.1` / `8080` | Bind address and TCP port (set `BARE_API_KEY` before binding `0.0.0.0`) |
+| `BARE_API_KEY` | empty | Optional bearer / `x-api-key` secret (exported to `bare` via env; also used by `status.sh` for `/metrics`) |
 | `BARE_CORS_ORIGIN` | empty | Optional allowed browser origin |
+| `BARE_MODE` | `exact` | `exact` (bit-identical default) or `fast` (opt-in same-precision tensor-core HC/WY prefill) |
 | `BARE_SPEC` | `1` | `1` enables `DFlash2` speculative decoding (`0` disables) |
 | `BARE_DRAFT_STEPS` | `auto` | Adaptive draft length (`auto`) or fixed `1..7` |
-| `BARE_SHORTLIST_LEN` | `65536` | Lossless `DFlash2` FP8 draft-head shortlist size (`BARE_NO_SHORTLIST=1` disables) |
+| `BARE_SHORTLIST_LEN` / `BARE_NO_SHORTLIST` | `65536` / `0` | Lossless `DFlash2` FP8 draft-head shortlist size (`BARE_NO_SHORTLIST=1` disables) |
 | `BARE_FP8_DENSE` | `1` | `1` quantizes dense trunk + LM head to rowwise E4M3 FP8 (`39.05 GiB`); `0` keeps BF16 (`41.21 GiB`) |
-| `BARE_BATCH_LANES` | `1` | `1` = max single-stream speed; `2..8` = shared-weight multi-lane concurrent serving & Multi-LoRA |
+| `BARE_BATCH_LANES` | `1` | `1` = max single-stream speed; `2..16` = shared-weight concurrent paged lanes & Multi-LoRA |
 | `BARE_LORAS` | empty | Space-separated `[name=]path_or_hf_repo` LoRA specs (dense + 256-expert routed MoE; auto-downloads HF repos) |
 | `BARE_DEFAULT_LORA` | empty | Default adapter name when requests pass the base model ID |
 | `BARE_LORA_SCALE` | empty (`1.0`) | Optional global LoRA multiplier |
 | `BARE_LORA_MERGE` | `0` | `1` folds a single dense-trunk LoRA into weights at load (`0 µs` runtime overhead) |
 | `BARE_MAX_SEQ_LEN` | `262144` | Context capacity per lane (up to `1048576` on 128 GB GB10) |
+| `BARE_PREFIX_SLOTS` | empty (`auto`) | Optional override for retained prefix-cache conversation slots (`0` disables reuse) |
+| `BARE_PREFIX_CACHE_RAM_PERCENT` | empty (`95`) | Optional RAM prefix-cache ceiling (`0..=95`% of free RAM after load minus OS reserve) |
 | `BARE_MAX_MEM_GB` | empty | Optional unified memory cap in GiB (e.g. `64`) |
 | `BARE_SSD_CACHE_DIR` | `~/.cache/bare/qwen4-ssd` | Directory for 6-component `.bssd` NVMe SSD prefix cache tier |
 | `BARE_SSD_CACHE_GB` | `32` | Disk budget in GiB for `.bssd` prefix cache files |
+| `HF_TOKEN` | empty | Optional Hugging Face token for gated/private model & LoRA downloads |
 
 ## License
+
 This recipe is licensed under Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). Model weights have their own licenses.
