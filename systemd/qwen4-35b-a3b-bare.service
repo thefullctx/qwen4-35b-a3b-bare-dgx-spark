@@ -7,7 +7,7 @@ Type=simple
 Environment="BARE_BIN=%h/.local/bin/bare"
 Environment="BARE_SSD_CACHE_DIR=%h/.cache/bare/qwen4-ssd"
 ExecStartPre=/usr/bin/mkdir -p %h/.cache/bare/qwen4-ssd
-ExecStart=/bin/sh -c 'exec "$BARE_BIN" serve RadixArk/Qwen4-35B-A3B-NVFP4 --spec --fp8-dense --max-seq-len 262144 --ssd-cache-dir "$BARE_SSD_CACHE_DIR" --ssd-cache-gb 32 --host 127.0.0.1 --port 8080'
+ExecStart=/bin/sh -c 'exec "$BARE_BIN" serve RadixArk/Qwen4-35B-A3B-NVFP4 --spec --fp8-dense --max-seq-len 262144 --default-temperature 0.4 --default-top-p 0.85 --default-top-k 12 --default-presence-penalty 0.0 --default-repetition-penalty 1.0 --ssd-cache-dir "$BARE_SSD_CACHE_DIR" --ssd-cache-gb 32 --host 127.0.0.1 --port 8080'
 Restart=on-failure
 RestartSec=5
 LimitNOFILE=65536
