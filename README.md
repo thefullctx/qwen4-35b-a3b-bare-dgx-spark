@@ -6,9 +6,9 @@
   </picture>
 </p>
 
-# Qwen4-35B-A3B on a Single NVIDIA DGX Spark (BARE v0.9.5 + DFlash2 + Native Multi-LoRA)
+# Qwen4-35B-A3B on a Single NVIDIA DGX Spark (BARE v0.10.0 + DFlash2 + Native Multi-LoRA)
 
-Zero-Python, zero-Docker, **100% lossless** single-node recipe for serving **[RadixArk/Qwen4-35B-A3B-NVFP4](https://huggingface.co/RadixArk/Qwen4-35B-A3B-NVFP4)** (35B MoE, ~3B active: 30 Gated DeltaNet + 10 QSA Top-512 sparse attention layers, 4-stream hyper-connections, 256 NVFP4 experts, FP8 PLE n-gram table, 248,320 vocab) with **[RadixArk/Qwen4-35B-A3B-Dflash2](https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2)** speculative decoding and **Native Multi-LoRA** on **1× NVIDIA DGX Spark (GB10 `sm_121a`)**, powered by **[BARE v0.9.5](https://github.com/thefullctx/bare-engine)** (a single ~23.3 MB stripped Rust + CUDA binary; `7.4 MB` tarball). Also supports `piconv/Qwen4-35B-A3B-NVFP4-DGX-Spark` (`top-4`) and `AEON-7/AEON4-35B-A3B-LIBERATED-NVFP4` (128 GB mixed-precision checkpoint).
+Zero-Python, zero-Docker, **100% lossless** single-node recipe for serving **[RadixArk/Qwen4-35B-A3B-NVFP4](https://huggingface.co/RadixArk/Qwen4-35B-A3B-NVFP4)** (35B MoE, ~3B active: 30 Gated DeltaNet + 10 QSA Top-512 sparse attention layers, 4-stream hyper-connections, 256 NVFP4 experts, FP8 PLE n-gram table, 248,320 vocab) with **[RadixArk/Qwen4-35B-A3B-Dflash2](https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2)** speculative decoding and **Native Multi-LoRA** on **1× NVIDIA DGX Spark (GB10 `sm_121a`)**, powered by **[BARE v0.10.0](https://github.com/thefullctx/bare-engine)** (a single 24.13 MB stripped Rust + CUDA binary; `7.61 MB` tarball). Also supports `piconv/Qwen4-35B-A3B-NVFP4-DGX-Spark` (`top-4`) and `AEON-7/AEON4-35B-A3B-LIBERATED-NVFP4` (128 GB mixed-precision checkpoint).
 
 <p align="center">
   <img src="benchmarks/bare-qwen4-decode-benchmark.png" alt="BARE v0.9.1 Qwen4-35B-A3B decode benchmark: 224.5 tok/s copy/edit, 141.4 JSON schema, 138.1 code, 103.8 reasoning, 78.0 prose, 53.1 plain target" width="49%">
@@ -21,7 +21,7 @@ Zero-Python, zero-Docker, **100% lossless** single-node recipe for serving **[Ra
 > * **Cold Boot Time:** `~3–5 min` container warmup → **~17–18 seconds** (8-worker streaming `pread` + `POSIX_FADV_DONTNEED`, **~810 MiB host RSS**)
 > * **Single-Stream Speculative Decode (`v0.9.1`, `temp=0`, Stock `top-8`):** **224.5 tok/s** (Copy & Edit, `99.1%` accept, `7.53` tok/step) · **141.4 tok/s** (Strict `json_schema` DFA) · **138.1 tok/s** (Rust Code, `effort=off`) · **103.8 tok/s** (Reasoning, `effort=high`) · **78.0 tok/s** (Technical Prose) vs. **53.1 tok/s** plain target
 > * **Sub-Quadratic Long-Context Cold Prefill (`v0.9.1`, `2K → 128K`, 0% Reuse):** **0.66 s (`3,115.3 tok/s`)** @ `2K` · **2.74 s (`2,987.2 tok/s`)** @ `8K` · **11.55 s (`2,836.9 tok/s`)** @ `32K` · **51.61 s (`2,539.7 tok/s`)** @ `128K` *(retains **81.5%** of `2K` speed at `128K`, with **`117.2 tok/s`** post-prefill decode)*
-> * **`EXACT` vs. `FAST` Modes & `v0.9.2–v0.9.5` Runtime Upgrades:** Bit-exact `EXACT` default (`0` token drift between plain and `DFlash2`); opt-in `--mode fast` for same-precision tensor-core HC/WY prefill (reported via `X-Bare-Execution`); native server-side `--default-*` / `BARE_DEFAULT_*` sampling defaults (`v0.9.5`); single-pass CUDA speculative tree verification; conditioned sparse sampled `DFlash2` (`temperature > 0`, `top_p`, `top_k`, `presence_penalty`, `repetition_penalty`); cancellable windowed prefill; and background `.bssd` NVMe spills off the request path
+> * **`EXACT` vs. `FAST` Modes & `v0.9.2–v0.10.0` Runtime Upgrades:** Bit-exact `EXACT` default (`0` token drift between plain and `DFlash2`); opt-in `--mode fast` for same-precision tensor-core HC/WY prefill (reported via `X-Bare-Execution`); native server-side `--default-*` / `BARE_DEFAULT_*` sampling defaults (`v0.9.5`); single-pass CUDA speculative tree verification; conditioned sparse sampled `DFlash2` (`temperature > 0`, `top_p`, `top_k`, `presence_penalty`, `repetition_penalty`); cancellable windowed prefill; and background `.bssd` NVMe spills off the request path. `v0.10.0` also fixes cold `.bssd` NVMe prefix restores by binding the CUDA context on fresh SSD worker threads in the shared `ssd_cache.rs` ([PR #61](https://github.com/thefullctx/bare-engine/pull/61))
 > * **Native Multi-LoRA on Frozen 4-Bit `NVFP4`:** Auto-downloads HF PEFT, Unsloth `rsLoRA`, and Tinker `.safetensors` adapters across dense trunk + all 256 routed MoE experts (`< 3 µs` `"model"` hot-swap, **0 CUDA-graph recaptures**, **0 token drift** with `DFlash2`, up to **`16` shared-weight paged lanes** with `--batch-lanes 1..=16`, and `--lora-merge` zero-overhead folding)
 > * **Full 6-Component L1 + `.bssd` NVMe SSD Prefix Cache:** Checkpoints tokens/logits, 30 DeltaNet conv+SSM states, 10 QSA KV + indexer block keys + 0–3 raw tail, PLE n-gram/conv state, and the 2,048-slot DFlash2 ring, scoped by 128-bit `LoraFingerprint`, plus `--prefix-cache-ram-percent` RAM cache sizing
 > * **Multi-Checkpoint Compatibility:** `RadixArk/Qwen4-35B-A3B-NVFP4` (`top-8`), `piconv/Qwen4-35B-A3B-NVFP4-DGX-Spark` (`top-4`), and `AEON-7/AEON4-35B-A3B-LIBERATED-NVFP4` (128 GB profile, `59.0 GiB` weights, native per-channel FP8 projections + BF16 PLE; **`128.2 tok/s`** code / **`74.5 tok/s`** prose with external `DFlash2` + `--fp8-dense`)
@@ -78,7 +78,7 @@ If long multi-turn agent sessions ever start repeating, pass `--default-presence
 ### Option A: One command with `bare serve`
 
 ```bash
-# 1. Install BARE v0.9.5 (SHA-256 verified)
+# 1. Install BARE v0.10.0 (SHA-256 verified)
 curl -fsSL https://raw.githubusercontent.com/thefullctx/bare-engine/master/install.sh | bash
 export PATH="$HOME/.local/bin:$PATH"
 
