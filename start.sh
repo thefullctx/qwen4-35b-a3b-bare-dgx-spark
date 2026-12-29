@@ -30,6 +30,19 @@ BARE_BATCH_LANES="${BARE_BATCH_LANES:-1}"
 BARE_MAX_SEQ_LEN="${BARE_MAX_SEQ_LEN:-262144}"
 BARE_SSD_CACHE_DIR="${BARE_SSD_CACHE_DIR:-$HOME/.cache/bare/qwen4-ssd}"
 BARE_SSD_CACHE_GB="${BARE_SSD_CACHE_GB:-32}"
+BARE_VMM_SHRINK="${BARE_VMM_SHRINK:-0}"
+BARE_DISABLE_VMM="${BARE_DISABLE_VMM:-0}"
+
+is_truthy() {
+  local value="${1:-}"
+  value="${value#"${value%%[![:space:]]*}"}"
+  value="${value%"${value##*[![:space:]]}"}"
+  value="${value,,}"
+  case "$value" in
+    1|true|yes|on) return 0 ;;
+    *) return 1 ;;
+  esac
+}
 
 PID_FILE="$ROOT_DIR/bare.pid"
 mkdir -p "$ROOT_DIR/logs" "$BARE_SSD_CACHE_DIR"
@@ -136,6 +149,12 @@ if [[ -n "$BARE_SSD_CACHE_DIR" ]]; then
 fi
 if [[ -n "${BARE_CORS_ORIGIN:-}" ]]; then
   ARGS+=(--cors-origin "$BARE_CORS_ORIGIN")
+fi
+if is_truthy "$BARE_DISABLE_VMM"; then
+  ARGS+=(--no-vmm-kv)
+fi
+if is_truthy "$BARE_VMM_SHRINK"; then
+  ARGS+=(--vmm-shrink)
 fi
 
 echo "Starting Qwen4-35B-A3B on BARE ($BARE_HOST:$BARE_PORT)..."

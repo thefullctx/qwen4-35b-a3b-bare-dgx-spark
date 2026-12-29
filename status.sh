@@ -29,7 +29,7 @@ if curl -fsS "http://127.0.0.1:${BARE_PORT}/health" >/dev/null 2>&1; then
   if [[ -n "${BARE_API_KEY:-}" ]]; then
     AUTH_HEADER=(-H "Authorization: Bearer ${BARE_API_KEY}")
   fi
-  curl -fsS "${AUTH_HEADER[@]}" "http://127.0.0.1:${BARE_PORT}/metrics" | grep -E "^bare_(requests|completion_tokens|last_decode_tok_s|last_ttft_ms|ssd_|prefix_cached|mem_available)" || true
+  curl -fsS "${AUTH_HEADER[@]}" "http://127.0.0.1:${BARE_PORT}/metrics" | grep -E "^bare_(requests|completion_tokens|last_decode_tok_s|last_ttft_ms|ssd_|prefix_cached|mem_available|vmm_)" || true
 fi
 
 if [[ -d "$BARE_SSD_CACHE_DIR" ]] && command -v "$BARE_BIN" >/dev/null 2>&1; then
