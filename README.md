@@ -6,9 +6,9 @@
   </picture>
 </p>
 
-# Qwen4-35B-A3B on a Single NVIDIA DGX Spark (BARE v0.10.0 + DFlash2 + Native Multi-LoRA)
+# Qwen4-35B-A3B on a Single NVIDIA DGX Spark (BARE v0.13.0 + DFlash2 + Native Multi-LoRA)
 
-Zero-Python, zero-Docker, **100% lossless** single-node recipe for serving **[RadixArk/Qwen4-35B-A3B-NVFP4](https://huggingface.co/RadixArk/Qwen4-35B-A3B-NVFP4)** (35B MoE, ~3B active: 30 Gated DeltaNet + 10 QSA Top-512 sparse attention layers, 4-stream hyper-connections, 256 NVFP4 experts, FP8 PLE n-gram table, 248,320 vocab) with **[RadixArk/Qwen4-35B-A3B-Dflash2](https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2)** speculative decoding and **Native Multi-LoRA** on **1× NVIDIA DGX Spark (GB10 `sm_121a`)**, powered by **[BARE v0.10.0](https://github.com/thefullctx/bare-engine)** (a single 24.13 MB stripped Rust + CUDA binary; `7.61 MB` tarball). Also supports `piconv/Qwen4-35B-A3B-NVFP4-DGX-Spark` (`top-4`) and `AEON-7/AEON4-35B-A3B-LIBERATED-NVFP4` (128 GB mixed-precision checkpoint).
+Zero-Python, zero-Docker, **100% lossless** single-node recipe for serving **[RadixArk/Qwen4-35B-A3B-NVFP4](https://huggingface.co/RadixArk/Qwen4-35B-A3B-NVFP4)** (35B MoE, ~3B active: 30 Gated DeltaNet + 10 QSA Top-512 sparse attention layers, 4-stream hyper-connections, 256 NVFP4 experts, FP8 PLE n-gram table, 248,320 vocab) with **[RadixArk/Qwen4-35B-A3B-Dflash2](https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2)** speculative decoding and **Native Multi-LoRA** on **1× NVIDIA DGX Spark (GB10 `sm_121a`)**, powered by **[BARE v0.13.0](https://github.com/thefullctx/bare-engine)** (a single 27.19 MB stripped Rust + CUDA binary; `8.74 MB` tarball). Also supports `piconv/Qwen4-35B-A3B-NVFP4-DGX-Spark` (`top-4`) and `AEON-7/AEON4-35B-A3B-LIBERATED-NVFP4` (128 GB mixed-precision checkpoint).
 
 <p align="center">
   <img src="benchmarks/bare-qwen4-decode-benchmark.png" alt="BARE v0.9.1 Qwen4-35B-A3B decode benchmark: 224.5 tok/s copy/edit, 141.4 JSON schema, 138.1 code, 103.8 reasoning, 78.0 prose, 53.1 plain target" width="49%">
@@ -26,6 +26,8 @@ Zero-Python, zero-Docker, **100% lossless** single-node recipe for serving **[Ra
 > * **Full 6-Component L1 + `.bssd` NVMe SSD Prefix Cache:** Checkpoints tokens/logits, 30 DeltaNet conv+SSM states, 10 QSA KV + indexer block keys + 0–3 raw tail, PLE n-gram/conv state, and the 2,048-slot DFlash2 ring, scoped by 128-bit `LoraFingerprint`, plus `--prefix-cache-ram-percent` RAM cache sizing
 > * **Multi-Checkpoint Compatibility:** `RadixArk/Qwen4-35B-A3B-NVFP4` (`top-8`), `piconv/Qwen4-35B-A3B-NVFP4-DGX-Spark` (`top-4`), and `AEON-7/AEON4-35B-A3B-LIBERATED-NVFP4` (128 GB profile, `59.0 GiB` weights, native per-channel FP8 projections + BF16 PLE; **`128.2 tok/s`** code / **`74.5 tok/s`** prose with external `DFlash2` + `--fp8-dense`)
 > * **Agent Ready & Built-In Ops:** Native OpenAI `/v1/chat/completions` + native Anthropic **`/v1/messages`** (direct **Claude Code** & **Hermes** support), `bare chat` (with `/model` auto-discovery), live `bare monitor` (or press `m` in `bare serve`), and `bare service` lifecycle control
+> * **`v0.13.0` — CUDA VMM Demand-Paged KV Slabs:** On by default with 2 MiB physical granules and fixed virtual addresses (preserving CUDA Graph captures and `0`-ULP `EXACT` parity). Side-by-side GB10 (`:8080` Qwen4 262K + `:8082` Muse 2-lane 65K) drops idle KV RAM from `6.78 GiB → 0.00 GiB` (**`+6.91 GiB`** free unified RAM immediately; Qwen4 alone `5.156 GiB → 0.000 GiB` idle, `60 MiB` after 1 turn; **`+6.38 GiB`** free after 1 turn on both, `98.4%` less KV RAM). Opt-in `--vmm-shrink` / `BARE_VMM_SHRINK=1` releases unused 2 MiB granules back to the OS on reset (verified `140.0 MiB → 60.0 MiB`, `80.0 MiB` freed on Qwen4 262K). Live `bare_vmm_*` Prometheus metrics on `/metrics` (single-lane & multi-lane) and `VMM KV` section in `bare inspect`. See [docs/VMM_KV_SLABS.md](https://github.com/thefullctx/bare-engine/blob/master/docs/VMM_KV_SLABS.md).
+> * **`v0.12.0` — `.bssd` v2 Incremental NVMe Checkpoints & Tooling:** 64-token incremental pages, CRC-32C `pins.log`, exclusive `state.lock`, tiered guarantees (`bitwise_continuation`, `kv_restore`, `context_only`), authenticated `/v1/bare/checkpoints*` HTTP routes, `bare chat` slash commands (`/save`, `/load`, `/checkpoints`, `/verify`, `/unpin`), `bare run --save-checkpoint`/`--restore-checkpoint`, `bare cache checkpoints|verify|unpin|gc|prune-legacy`, `bare xray` live token-source viewer, OpenAI `/v1/responses` API, and `bare monitor` model switching. See [docs/CHECKPOINTS.md](https://github.com/thefullctx/bare-engine/blob/master/docs/CHECKPOINTS.md).
 >
 > Companion Spark recipes: [muse-glimmer-1.5-30b-bare-dgx-spark](https://github.com/thefullctx/muse-glimmer-1.5-30b-bare-dgx-spark) · [inkling-2-mini-bare-dgx-spark](https://github.com/thefullctx/inkling-2-mini-bare-dgx-spark) · Engine repo: [bare-engine](https://github.com/thefullctx/bare-engine) · Full engine recipe: [recipes/qwen4-35b-a3b.md](https://github.com/thefullctx/bare-engine/blob/master/recipes/qwen4-35b-a3b.md)
 
@@ -78,7 +80,7 @@ If long multi-turn agent sessions ever start repeating, pass `--default-presence
 ### Option A: One command with `bare serve`
 
 ```bash
-# 1. Install BARE v0.10.0 (SHA-256 verified)
+# 1. Install BARE v0.13.0 (SHA-256 verified)
 curl -fsSL https://raw.githubusercontent.com/thefullctx/bare-engine/master/install.sh | bash
 export PATH="$HOME/.local/bin:$PATH"
 
@@ -159,7 +161,7 @@ Point `base_url` at `http://127.0.0.1:8080/v1` with model `RadixArk/Qwen4-35B-A3
 | `BARE_DRAFTER_REPO` | `RadixArk/Qwen4-35B-A3B-Dflash2` | Hugging Face repo ID for auto-fetching `Dflash2` when not bundled in `BARE_MODEL` |
 | `BARE_DRAFTER` | empty | Optional explicit local path override for `DFlash2` (e.g. external drafter for AEON4) |
 | `BARE_HOST` / `BARE_PORT` | `127.0.0.1` / `8080` | Bind address and TCP port (set `BARE_API_KEY` before binding `0.0.0.0`) |
-| `BARE_API_KEY` | empty | Optional bearer / `x-api-key` secret (exported to `bare` via env; also used by `status.sh` for `/metrics`) |
+| `BARE_API_KEY` | empty | Optional bearer / `x-api-key` secret (exported to `bare` via env; also used by `status.sh` for `/metrics`, which now prints live `bare_vmm_*` gauges alongside existing metrics) |
 | `BARE_CORS_ORIGIN` | empty | Optional allowed browser origin |
 | `BARE_MODE` | `exact` | `exact` (bit-identical default) or `fast` (opt-in same-precision tensor-core HC/WY prefill) |
 | `BARE_DEFAULT_TEMPERATURE` | `0.4` | Native server default `temperature` (`0.0..=2.0`; blank leaves unset; explicit request wins) |
@@ -180,8 +182,10 @@ Point `base_url` at `http://127.0.0.1:8080/v1` with model `RadixArk/Qwen4-35B-A3
 | `BARE_PREFIX_SLOTS` | empty (`auto`) | Optional override for retained prefix-cache conversation slots (`0` disables reuse) |
 | `BARE_PREFIX_CACHE_RAM_PERCENT` | empty (`95`) | Optional RAM prefix-cache ceiling (`0..=95`% of free RAM after load minus OS reserve) |
 | `BARE_MAX_MEM_GB` | empty | Optional unified memory cap in GiB (e.g. `64`) |
-| `BARE_SSD_CACHE_DIR` | `~/.cache/bare/qwen4-ssd` | Directory for 6-component `.bssd` NVMe SSD prefix cache tier |
+| `BARE_SSD_CACHE_DIR` | `~/.cache/bare/qwen4-ssd` | Directory for 6-component `.bssd` NVMe SSD prefix cache tier, including `.bssd` v2 incremental checkpoints; each `bare serve` instance needs its own `--ssd-cache-dir` |
 | `BARE_SSD_CACHE_GB` | `32` | Disk budget in GiB for `.bssd` prefix cache files |
+| `BARE_VMM_SHRINK` | `0` | Opt-in `--vmm-shrink` to release unused 2 MiB VMM KV granules back to the OS on reset (single-lane contiguous slabs) |
+| `BARE_DISABLE_VMM` | `0` | Kill-switch passing `--no-vmm-kv` to force eager `cuMemAlloc` instead of demand-paged VMM KV slabs |
 | `HF_TOKEN` | empty | Optional Hugging Face token for gated/private model & LoRA downloads |
 
 ## License
